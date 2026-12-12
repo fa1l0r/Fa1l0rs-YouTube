@@ -35,9 +35,10 @@ jobs:
           cache: gradle
       - name: Test subscription file parsing
         run: |
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/parser" tv/SubscriptionText.java tests/ImportTest.java tv/TunnelHealth.java tests/HealthTest.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/parser" tv/SubscriptionText.java tests/ImportTest.java tv/TunnelHealth.java tests/HealthTest.java tv/TvAdFilter.java tests/TvAdFilterTest.java
           java -cp "$RUNNER_TEMP/parser" ImportTest
           java -ea -cp "$RUNNER_TEMP/parser" HealthTest
+          java -ea -cp "$RUNNER_TEMP/parser" TvAdFilterTest
       - uses: actions/setup-go@v6
         with:
           go-version-file: vpn/AndroidLibXrayLite/go.mod

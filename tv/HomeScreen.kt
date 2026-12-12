@@ -2,6 +2,10 @@ package com.fa1l0r.youtube
 
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager
+import com.liskovsoft.sharedutils.okhttp.TvAdFilter
+import com.liskovsoft.smartyoutubetv2.common.prefs.SponsorBlockData
+import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.SponsorBlockSettingsPresenter
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
@@ -60,11 +64,74 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
         prefs.edit().putBoolean("mini",value).apply()
         feed.post{cards.notifyDataSetChanged()}
     }
+    private fun adSettings(){
+        val (d,body)=profileBox("Реклама и SponsorBlock",650)
+        val data=SponsorBlockData.instance(host)
+        fun flag(value:Boolean)=if(value)"Вкл" else "Выкл"
+        val redraw=mutableListOf<()->Unit>()
+        val scroll=ScrollView(host)
+        val rows=stack(true)
+        scroll.addView(rows)
+        body.put(scroll,-1,408,gap=8)
+        fun setting(label:()->String,change:()->Unit):TextView{
+            val v=button(label(),{change();redraw.forEach{it()}},16,"",true)
+            redraw.add{v.text=label()}
+            rows.put(v,-1,46,gap=5)
+            return v
+        }
+        val filter=setting({"AdBlock   ·   Рекламные запросы   ·   "+flag(TvAdFilter.isEnabled())}){
+            val on=!TvAdFilter.isEnabled()
+            prefs.edit().putBoolean("adFilter",on).apply()
+            TvAdFilter.setEnabled(on)
+        }
+        setting({"SponsorBlock   ·   "+flag(data.isSponsorBlockEnabled)}){
+            data.setSponsorBlockEnabled(!data.isSponsorBlockEnabled)
+        }
+        val cats=listOf(
+            SponsorSegment.CATEGORY_SPONSOR to "Спонсорские вставки",
+            SponsorSegment.CATEGORY_SELF_PROMO to "Самореклама автора",
+            SponsorSegment.CATEGORY_INTRO to "Заставки",
+            SponsorSegment.CATEGORY_OUTRO to "Концовки",
+            SponsorSegment.CATEGORY_INTERACTION to "Просьбы лайкнуть и подписаться",
+            SponsorSegment.CATEGORY_PREVIEW_RECAP to "Анонсы и повторы",
+            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to "Разговоры в клипах")
+        val modes=listOf(SponsorBlockData.ACTION_SKIP_WITH_TOAST to "Пропуск с уведомлением",
+            SponsorBlockData.ACTION_SKIP_ONLY to "Тихий пропуск",
+            SponsorBlockData.ACTION_SHOW_DIALOG to "Спросить",
+            SponsorBlockData.ACTION_DO_NOTHING to "Не пропускать")
+        for((cat,name) in cats){
+            setting({name+"   ·   "+(modes.firstOrNull{it.first==data.getAction(cat)}?.second ?: "По умолчанию")}){
+                val i=modes.indexOfFirst{it.first==data.getAction(cat)}
+                data.setAction(cat,modes[(i+1)%modes.size].first)
+            }
+        }
+        setting({"Минимальная длина вставки   ·   "+if(data.ignoredDurationMs==0L)"Любая" else (data.ignoredDurationMs/1000).toString()+" с"}){
+            val limits=listOf(0L,3000L,5000L,10000L,15000L)
+            data.setIgnoredDurationMs(limits[(limits.indexOf(data.ignoredDurationMs)+1)%limits.size])
+        }
+        setting({"Пропускать только рекламу и саморекламу"}){
+            data.setSponsorBlockEnabled(true)
+            for(cat in data.allCategories){
+                val ad=cat==SponsorSegment.CATEGORY_SPONSOR || cat==SponsorSegment.CATEGORY_SELF_PROMO
+                data.setAction(cat,if(ad)SponsorBlockData.ACTION_SKIP_WITH_TOAST else SponsorBlockData.ACTION_DO_NOTHING)
+            }
+            data.setIgnoredDurationMs(0L)
+            Toast.makeText(host,"SponsorBlock включён. Заставки и концовки остаются.",Toast.LENGTH_SHORT).show()
+        }
+        setting({"Все настройки SponsorBlock"}){
+            d.dismiss()
+            SponsorBlockSettingsPresenter.instance(host).show()
+        }
+        body.put(title("OK меняет режим. Настройки пропуска применяются со следующего видео.",14,dim),-1,30,gap=12)
+        body.put(title("SponsorBlock работает по меткам зрителей, кроме прямых эфиров.",14,dim),-1,26)
+        d.show()
+        filter.requestFocus()
+    }
     private fun options(){
         val indicator=prefs.getBoolean("playerVpn",true)
         val menu=arrayOf("Размер карточек   ·   "+columns+" в ряд",
             "VPN в плеере   ·   "+if(indicator)"Вкл" else "Выкл",
-            "Обновления приложения","Очистить кэш обложек","Настройки SmartTube")
+            "Обновления приложения","Очистить кэш обложек","Настройки SmartTube","Реклама и SponsorBlock")
         android.app.AlertDialog.Builder(host).setTitle("Настройки").setItems(menu){_,i->
             when(i){
                 0->android.app.AlertDialog.Builder(host).setTitle("Размер карточек").setSingleChoiceItems(
@@ -82,6 +149,7 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
                     }
                 }
                 4->{display(false);browse.selectSection(M.TYPE_SETTINGS)}
+                5->adSettings()
             }
         }.show()
     }
@@ -417,6 +485,7 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
         compact("subs","Подписки"){go(M.TYPE_SUBSCRIPTIONS)}
         compact("library","Плейлисты"){go(M.TYPE_USER_PLAYLISTS)}
         compact("history","История"){go(M.TYPE_HISTORY)}
+        compact("block","Блокировка рекламы"){adSettings()}
         compact("settings","Настройки"){options()}
         compact("menu","Развернуть"){collapse(false);home.requestFocus()}
         body.put(rail,222,-1)
@@ -450,6 +519,7 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
         toggle=button("Подключить",{switch(true)},13)
         vpn.put(toggle,-1,30,gap=5)
         nav(links,"Ваши видео","library",M.TYPE_MY_VIDEOS){go(M.TYPE_MY_VIDEOS)}
+        nav(links,"Блокировка рекламы","block"){adSettings()}
         nav(links,"Настройки","settings"){options()}
         nav(links,"Обновить приложение","reload"){host.startActivity(Intent(host,Updates::class.java).putExtra("check",true))}
         nav(links,"Все разделы","menu"){classic()}
