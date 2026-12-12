@@ -79,6 +79,8 @@ jobs:
           find video/SharedModules -iname '*pref*'
           find video/smarttubetv/src/ststable -type f || true
           cd video
+          # Prefer the Google-hosted Central mirror on runners rate-limited by Maven Central.
+          sed -i "s|mavenCentral()|maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral()|g" build.gradle
           bash gradlew --no-daemon -Dorg.gradle.internal.http.connectionTimeout=10000 -Dorg.gradle.internal.http.socketTimeout=25000 -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 :smarttubetv:assembleStstableRelease
       - name: Prepare the APK for offline signing
         run: |
