@@ -127,11 +127,69 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
         d.show()
         filter.requestFocus()
     }
+    // Never pass SmartTube account data, URLs, credentials or subscription details.
+    private val youtubeTv="com.google.android.youtube.tv"
+    private val musicTv="com.google.android.youtube.tvmusic"
+    private fun officialIntent(id:String):Intent?{
+        val pm=host.packageManager
+        return runCatching{
+            (pm.getLeanbackLaunchIntentForPackage(id) ?: pm.getLaunchIntentForPackage(id))
+                ?.takeIf{it.component?.packageName==id}
+        }.getOrNull()
+    }
+    private fun openStore(id:String){
+        val market=Intent(Intent.ACTION_VIEW,android.net.Uri.parse("market://details?id="+id))
+            .setPackage("com.android.vending")
+        runCatching{host.startActivity(market)}.onFailure{
+            Toast.makeText(host,"Google Play недоступен. Проверьте приложения в настройках ТВ.",Toast.LENGTH_LONG).show()
+        }
+    }
+    private fun official(music:Boolean){
+        val tv=officialIntent(youtubeTv)
+        val id=if(music && tv!=null)musicTv else youtubeTv
+        val open=if(id==musicTv)officialIntent(musicTv) else if(!music)tv else null
+        if(open!=null && runCatching{host.startActivity(open)}.isSuccess)return
+        val name=if(id==musicTv)"YouTube Music" else "YouTube для Android TV"
+        val (d,body)=profileBox(name,590)
+        val line=if(music && tv==null)"Для музыки нужен официальный YouTube на ТВ."
+            else "Приложение недоступно. Установите или включите его."
+        body.put(title(line,16,dim),-1,36)
+        if(id==musicTv)body.put(title("Также можно открыть раздел «Музыка» в YouTube.",15,dim),-1,34)
+        val store=button("Открыть в Google Play",{d.dismiss();openStore(id)},16)
+        body.put(store,-1,46,gap=10)
+        if(id==musicTv)body.put(button("Открыть YouTube",{d.dismiss();official(false)},16),-1,46,gap=8)
+        body.put(button("Назад",{d.dismiss()},15),-1,44,gap=8)
+        d.show()
+        store.requestFocus()
+    }
+    private fun guestSettings(){
+        val (d,body)=profileBox("Гость без блокировщиков",620)
+        for(s in listOf("Отключить текущий профиль, AdBlock и SponsorBlock",
+            "в Fa1l0r’s YouTube? Профили останутся в списке.",
+            "Для Premium выберите свой аккаунт в приложении Google.",
+            "Системный VPN продолжит работать и для него.")){
+            body.put(title(s,16,dim),-1,31)
+        }
+        val applyGuest=button("Перейти в гостевой режим",{
+            d.dismiss()
+            pendingSection=null
+            prefs.edit().putBoolean("adFilter",false).apply()
+            TvAdFilter.setEnabled(false)
+            SponsorBlockData.instance(host).setSponsorBlockEnabled(false)
+            selectProfile(null)
+            Toast.makeText(host,"Гостевой режим. AdBlock и SponsorBlock выключены.",Toast.LENGTH_LONG).show()
+        },16)
+        body.put(applyGuest,-1,48,gap=14)
+        body.put(button("Отмена",{d.dismiss()},15),-1,44,gap=6)
+        d.show()
+        applyGuest.requestFocus()
+    }
     private fun options(){
         val indicator=prefs.getBoolean("playerVpn",true)
         val menu=arrayOf("Размер карточек   ·   "+columns+" в ряд",
             "VPN в плеере   ·   "+if(indicator)"Вкл" else "Выкл",
-            "Обновления приложения","Очистить кэш обложек","Настройки SmartTube","Реклама и SponsorBlock")
+            "Обновления приложения","Очистить кэш обложек","Настройки SmartTube","Реклама и SponsorBlock",
+            "Гость без блокировщиков")
         android.app.AlertDialog.Builder(host).setTitle("Настройки").setItems(menu){_,i->
             when(i){
                 0->android.app.AlertDialog.Builder(host).setTitle("Размер карточек").setSingleChoiceItems(
@@ -150,6 +208,7 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
                 }
                 4->{display(false);browse.selectSection(M.TYPE_SETTINGS)}
                 5->adSettings()
+                6->guestSettings()
             }
         }.show()
     }
@@ -227,7 +286,7 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
     private fun accounts(section:Int?=null){
         pendingSection=section
         val all=accountList()
-        val (d,body)=profileBox("Аккаунты YouTube",512)
+        val (d,body)=profileBox("Профили SmartTube",512)
         d.setOnCancelListener{pendingSection=null}
         val rows=stack(true)
         val scroll=ScrollView(host)
@@ -262,6 +321,7 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
         val add=button("＋   Добавить аккаунт",{d.dismiss();signIn()},16)
         body.put(add,-1,48,gap=12)
         body.put(button("Смотреть без аккаунта",{d.dismiss();pendingSection=null;selectProfile(null)},15),-1,46,gap=8)
+        body.put(button("Гость без блокировщиков",{d.dismiss();pendingSection=null;guestSettings()},15),-1,46,gap=8)
         d.show()
         (focus ?: add).requestFocus()
     }
@@ -476,9 +536,11 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
         body.put(mini,62,-1)
         fun compact(key:String,s:String,fn:()->Unit){
             val v=button("",fn,14,key)
-            v.contentDescription=s;mini.put(v,-1,42,gap=6)
+            v.contentDescription=s;mini.put(v,-1,40,gap=5)
         }
         compact("shield","VPN"){openPanel()}
+        compact("official","YouTube Premium в приложении Google"){official(false)}
+        compact("musicapp","YouTube Music в приложении Google"){official(true)}
         compact("account","Аккаунты"){accounts()}
         compact("home","Главная"){go(M.TYPE_HOME)}
         compact("short","Короткие видео"){go(M.TYPE_SHORTS)}
@@ -495,6 +557,8 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
         links.setPadding(u(12),u(10),u(12),u(16))
         rail.addView(links,FrameLayout.LayoutParams(-1,-2))
         nav(links,"VPN","shield"){openPanel()}
+        nav(links,"YouTube Premium","official"){official(false)}
+        nav(links,"YouTube Music","musicapp"){official(true)}
         accountEntry=nav(links,"Войти в YouTube","account"){accounts()}
         home=nav(links,"Главная","home",M.TYPE_HOME){go(M.TYPE_HOME)}
         nav(links,"Короткие видео","short",M.TYPE_SHORTS){go(M.TYPE_SHORTS)}
@@ -583,7 +647,7 @@ class HomeScreen(private val host:Activity):LinearLayout(host){
         }
         feed.setOnKeyListener{_,code,e->
             if(e.action!=KeyEvent.ACTION_DOWN)false
-            else if(code==KeyEvent.KEYCODE_DPAD_LEFT && feed.selectedItemPosition%columns==0) (if(rail.visibility==VISIBLE)home else mini.getChildAt(1)).requestFocus()
+            else if(code==KeyEvent.KEYCODE_DPAD_LEFT && feed.selectedItemPosition%columns==0) (if(rail.visibility==VISIBLE)home else mini.getChildAt(4)).requestFocus()
             else if(code==KeyEvent.KEYCODE_DPAD_UP && feed.selectedItemPosition<columns)
                 (filters.firstOrNull{it.first==current}?.second ?: all).requestFocus()
             else false

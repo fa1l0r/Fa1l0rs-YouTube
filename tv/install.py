@@ -41,7 +41,7 @@ for folder in ['video','vpn','vpn/AndroidLibXrayLite','video/SharedModules','vid
         if f.is_file(): put(main/'assets/notices'/Path(folder).name/f.name,f.read_text())
 put(main/'assets/tun.json',(src/'assets/v2ray_config_with_tun.json').read_text())
 (app/'google-services.json').unlink(missing_ok=True)
-edit(app/'build.gradle',lambda s:s.replace("apply plugin: 'com.android.application'","apply plugin: 'com.android.application'\napply plugin: 'kotlin-android'").replace('org.smarttube.stable','com.fa1l0r.youtube').replace('minSdkVersion project.properties.minSdkVersion','minSdkVersion 31').replace('versionName "32.80"','versionName "1.8"').replace('versionCode 2470','versionCode 2479').replace('targetSdkVersion project.properties.compileSdkVersion','targetSdkVersion 31').replace("enable true","enable false").replace("abiFilters 'armeabi-v7a', 'arm64-v8a'","abiFilters 'armeabi-v7a'").replace('abortOnError true','checkReleaseBuilds false')+"""
+edit(app/'build.gradle',lambda s:s.replace("apply plugin: 'com.android.application'","apply plugin: 'com.android.application'\napply plugin: 'kotlin-android'").replace('org.smarttube.stable','com.fa1l0r.youtube').replace('minSdkVersion project.properties.minSdkVersion','minSdkVersion 31').replace('versionName "32.80"','versionName "1.9"').replace('versionCode 2470','versionCode 2480').replace('targetSdkVersion project.properties.compileSdkVersion','targetSdkVersion 31').replace("enable true","enable false").replace("abiFilters 'armeabi-v7a', 'arm64-v8a'","abiFilters 'armeabi-v7a'").replace('abortOnError true','checkReleaseBuilds false')+"""
 android.kotlinOptions.jvmTarget = "1.8"
 dependencies {
     implementation 'com.google.zxing:core:3.5.3'
@@ -182,6 +182,8 @@ patch(Path("video/common/src"),"BrowsePresenter","return getSidebarService().get
 
 icons={
 "menu":"M3,5H21 M3,12H21 M3,19H21",
+"official":"M5,5 H19 Q22,5 22,8 V16 Q22,19 19,19 H5 Q2,19 2,16 V8 Q2,5 5,5 Z M10,9 L15,12 L10,15 Z",
+"musicapp":"M2,12 A10,10 0,1 0,22 12 A10,10 0,1 0,2 12 M14,7 V14 A3,2.5 0,1 1,11 11.5 H14 M14,7 L17,8",
 "block":"M3,12 A9,9 0,1 0,21 12 A9,9 0,1 0,3 12 M6,6 L18,18",
 "shield":"M12,2 L21,6 V12 Q20,19 12,22 Q4,19 3,12 V6 Z M8,12 L11,15 L16,9",
 "mic":"M9,5 A3,3 0,0 1,15 5 V11 A3,3 0,0 1,9 11 Z M5,10 V11 A7,7 0,0 0,19 11 V10 M12,18 V22",
@@ -294,3 +296,11 @@ patch(shared,"OkHttpManager","OkHttpCommons.setupBuilder(new OkHttpClient.Builde
                             .code(204).message("No Content")
                             .body(okhttp3.ResponseBody.create(null, new byte[0])).build();
                 })).build();''')
+
+# Only query the TV clients and the Play Store on Android 11+.
+edit(manifest,lambda s:s.replace('<application','''<queries>
+        <package android:name="com.google.android.youtube.tv"/>
+        <package android:name="com.google.android.youtube.tvmusic"/>
+        <package android:name="com.android.vending"/>
+    </queries>
+    <application''',1))
