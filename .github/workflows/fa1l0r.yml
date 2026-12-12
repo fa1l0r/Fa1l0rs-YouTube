@@ -1,0 +1,96 @@
+name: Fa1l0r ARM32
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tv/**', 'release/v2.py', 'release/cert.b64', '.github/workflows/fa1l0r.yml']
+permissions:
+  contents: read
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Fetch pinned sources
+        run: |
+          set -eu
+          git ls-files
+          git clone -q --depth 1 --branch 32.80s --recursive --shallow-submodules https://github.com/yuliskov/SmartTube video
+          test "$(git -C video rev-parse HEAD)" = 41fbc7c60ee28e6f13cee74ff630dac6df2724bf
+          git clone -q --depth 1 --branch 2.3.15 --recursive --shallow-submodules https://github.com/2dust/v2rayNG vpn
+          test "$(git -C vpn rev-parse HEAD)" = 57907cf354d9769200ed4717b4430d605abe0952
+          git -C video submodule status
+          git -C vpn submodule status
+          tar --exclude=.git -czf sources.tar.gz tv tests release/v2.py release/cert.b64 .github/workflows README.md LICENSE ZXing-LICENSE.txt video vpn
+      - uses: actions/upload-artifact@v5
+        with:
+          name: matching-source
+          path: sources.tar.gz
+          retention-days: 7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Test subscription file parsing
+        run: |
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/parser" tv/SubscriptionText.java tests/ImportTest.java tv/TunnelHealth.java tests/HealthTest.java
+          java -cp "$RUNNER_TEMP/parser" ImportTest
+          java -ea -cp "$RUNNER_TEMP/parser" HealthTest
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: vpn/AndroidLibXrayLite/go.mod
+          cache-dependency-path: vpn/AndroidLibXrayLite/go.sum
+      - uses: actions/cache/restore@v5
+        id: core
+        with:
+          path: video/smarttubetv/libs/libv2ray.aar
+          key: xray-armv7-2ffe5f7-${{ hashFiles('tv/protect.go') }}
+      - name: Compile Xray for ARMv7
+        if: steps.core.outputs.cache-hit != 'true'
+        working-directory: vpn/AndroidLibXrayLite
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$(ls "$ANDROID_HOME/ndk" | sort -V | tail -1)"
+          head -10 *.go
+          sed "1s/^package .*/package $(awk '/^package /{print $2; exit}' *.go)/" ../../tv/protect.go > tvprotect.go
+          mobile=$(awk '/golang.org\/x\/mobile v/{print $2;exit}' go.mod)
+          go install golang.org/x/mobile/cmd/{gomobile,gobind}@"$mobile"
+          gomobile init
+          mkdir -p ../../video/smarttubetv/libs
+          gomobile bind -target=android/arm -androidapi 24 -trimpath -ldflags='-s -w -buildid= -checklinkname=0' -o ../../video/smarttubetv/libs/libv2ray.aar ./
+      - uses: actions/cache/save@v5
+        if: steps.core.outputs.cache-hit != 'true'
+        with:
+          path: video/smarttubetv/libs/libv2ray.aar
+          key: xray-armv7-2ffe5f7-${{ hashFiles('tv/protect.go') }}
+      - name: Compile TV
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-pil fonts-dejavu-core
+          /usr/bin/python3 tv/install.py
+          cd vpn/AndroidLibXrayLite
+          go mod download github.com/xtls/xray-core
+          cp "$(go list -m -f '{{.Dir}}' github.com/xtls/xray-core)/LICENSE" ../../video/smarttubetv/src/main/assets/notices/Xray-core-LICENSE
+          cd ../..
+          unzip -p video/smarttubetv/libs/libv2ray.aar classes.jar > core.jar
+          javap -classpath core.jar libv2ray.Libv2ray libv2ray.CoreController libv2ray.TvProtector
+          find video/MediaServiceCore -iname '*pref*' -o -iname '*account*'
+          find video/SharedModules -iname '*pref*'
+          find video/smarttubetv/src/ststable -type f || true
+          cd video
+          bash gradlew --no-daemon -Dorg.gradle.internal.http.connectionTimeout=10000 -Dorg.gradle.internal.http.socketTimeout=25000 -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 :smarttubetv:assembleStstableRelease
+      - name: Prepare the APK for offline signing
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools"|sort -V|tail -1):$PATH"
+          apk=$(find video/smarttubetv/build/outputs/apk -name '*.apk' -print -quit)
+          zipalign -f 4 "$apk" aligned.apk
+          aapt dump badging aligned.apk | grep -E '^package:|^native-code:'
+          python3 release/v2.py
+      - uses: actions/upload-artifact@v5
+        with:
+          name: unsigned-tv
+          path: aligned.apk
+          retention-days: 7
+          if-no-files-found: error

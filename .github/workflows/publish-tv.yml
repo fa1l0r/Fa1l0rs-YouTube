@@ -1,0 +1,74 @@
+name: Publish signed TV
+on:
+  push:
+    paths: ['release/signature.b64']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Fetch the approved build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(cat release/run.txt)
+          [[ "$run" =~ ^[0-9]+$ ]]
+          gh run download "$run" -n unsigned-tv
+          gh run download "$run" -n matching-source
+      - name: Attach public signature and verify
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools"|sort -V|tail -1):$PATH"
+          version=$(aapt dump badging aligned.apk | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+          out="Fa1l0rs-YouTube-v$version-armeabi-v7a.apk"
+          echo "NAME=${out%.apk}" >> "$GITHUB_ENV"
+          python3 release/v2.py "$out"
+          zipalign -c 4 "$out"
+          apksigner verify --verbose --print-certs "$out" | tee verified.txt
+          grep -i 'ea961601fb95c6a41ac37b0ac311ab7423177a8d8e65df6f43c4a305e47763f3' verified.txt
+          unzip -tq "$out"
+          unzip -Z1 "$out" | grep '^lib/'
+          aapt dump badging "$out" > badging.txt
+          grep -F "package: name='com.fa1l0r.youtube'" badging.txt
+          grep -F "application-label:'Fa1l0r’s YouTube'" badging.txt
+          grep -E "^native-code: 'armeabi-v7a' *$" badging.txt
+          unzip -Z1 "$out" | grep 'lib/armeabi-v7a/libgojni.so'
+          aapt dump xmltree "$out" AndroidManifest.xml | grep -E 'TvService|TvPanel|LEANBACK_LAUNCHER'
+          sha256sum "$out" | tee SHA256SUMS
+          code=$(sed -n "s/^package: .*versionCode='\\([0-9]*\\)'.*/\\1/p" badging.txt)
+          jq -n --arg version "$version" --argjson code "$code" --argjson size "$(stat -c %s "$out")" --arg sha "$(cut -d' ' -f1 SHA256SUMS)" '{version:$version,code:$code,size:$size,sha256:$sha}' > update.json
+          cat update.json
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ env.NAME }}
+          path: |
+            ZXing-LICENSE.txt
+            Fa1l0rs-YouTube-v*-armeabi-v7a.apk
+            update.json
+            SHA256SUMS
+            badging.txt
+            verified.txt
+          if-no-files-found: error
+      - name: Publish signed update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v=$(jq -r .version update.json)
+          gh release create "v$v" "$NAME.apk" update.json SHA256SUMS sources.tar.gz ZXing-LICENSE.txt --target "$GITHUB_SHA" --latest --title "Fa1l0r’s YouTube $v" --notes "Android TV 12 · armeabi-v7a. Для установки скачайте APK. Исходный код и скрипты сборки находятся в sources.tar.gz."
+      - name: Check anonymous TV download
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GITHUB_REPOSITORY/releases"
+          curl -fsSL --retry 5 --retry-all-errors "$base/latest/download/update.json" -o public.json
+          cmp update.json public.json
+          curl -fsSL --retry 5 --retry-all-errors "$base/download/v$(jq -r .version public.json)/$NAME.apk" -o public.apk
+          echo "$(jq -r .sha256 public.json)  public.apk" | sha256sum -c -
+          cmp "$NAME.apk" public.apk

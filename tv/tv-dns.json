@@ -1,0 +1,28 @@
+{
+  "dns": {
+    "queryStrategy": "UseIPv4",
+    "servers": [
+      "https://1.1.1.1/dns-query",
+      "https://8.8.8.8/dns-query"
+    ]
+  },
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {
+        "type": "field",
+        "inboundTag": [
+          "tun"
+        ],
+        "port": "53",
+        "network": "tcp,udp",
+        "outboundTag": "tv-dns"
+      }
+    ]
+  },
+  "outbound": {
+    "tag": "tv-dns",
+    "protocol": "dns",
+    "settings": {}
+  }
+}
