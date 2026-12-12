@@ -41,7 +41,7 @@ for folder in ['video','vpn','vpn/AndroidLibXrayLite','video/SharedModules','vid
         if f.is_file(): put(main/'assets/notices'/Path(folder).name/f.name,f.read_text())
 put(main/'assets/tun.json',(src/'assets/v2ray_config_with_tun.json').read_text())
 (app/'google-services.json').unlink(missing_ok=True)
-edit(app/'build.gradle',lambda s:s.replace("apply plugin: 'com.android.application'","apply plugin: 'com.android.application'\napply plugin: 'kotlin-android'").replace('org.smarttube.stable','com.fa1l0r.youtube').replace('minSdkVersion project.properties.minSdkVersion','minSdkVersion 31').replace('versionName "32.80"','versionName "1.7"').replace('versionCode 2470','versionCode 2477').replace('targetSdkVersion project.properties.compileSdkVersion','targetSdkVersion 31').replace("enable true","enable false").replace("abiFilters 'armeabi-v7a', 'arm64-v8a'","abiFilters 'armeabi-v7a'").replace('abortOnError true','checkReleaseBuilds false')+"""
+edit(app/'build.gradle',lambda s:s.replace("apply plugin: 'com.android.application'","apply plugin: 'com.android.application'\napply plugin: 'kotlin-android'").replace('org.smarttube.stable','com.fa1l0r.youtube').replace('minSdkVersion project.properties.minSdkVersion','minSdkVersion 31').replace('versionName "32.80"','versionName "1.7.1"').replace('versionCode 2470','versionCode 2478').replace('targetSdkVersion project.properties.compileSdkVersion','targetSdkVersion 31').replace("enable true","enable false").replace("abiFilters 'armeabi-v7a', 'arm64-v8a'","abiFilters 'armeabi-v7a'").replace('abortOnError true','checkReleaseBuilds false')+"""
 android.kotlinOptions.jvmTarget = "1.8"
 dependencies {
     implementation 'com.google.zxing:core:3.5.3'

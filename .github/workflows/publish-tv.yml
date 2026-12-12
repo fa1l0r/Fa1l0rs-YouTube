@@ -63,6 +63,9 @@ jobs:
           set -euo pipefail
           v=$(jq -r .version update.json)
           gh release create "v$v" "$NAME.apk" update.json SHA256SUMS sources.tar.gz ZXing-LICENSE.txt --target "$GITHUB_SHA" --latest --title "Fa1l0r’s YouTube $v" --notes "Android TV 12 · armeabi-v7a. Для установки скачайте APK. Исходный код и скрипты сборки находятся в sources.tar.gz."
+          if [ "$v" = "1.7.1" ]; then
+            gh release edit v1.7 --notes "В версии 1.7 обнаружена ошибка загрузки обновлений. Установите вручную последнюю версию https://github.com/fa1l0r/Fa1l0rs-YouTube/releases/latest поверх 1.7."
+          fi
       - name: Check anonymous TV download
         run: |
           set -euo pipefail

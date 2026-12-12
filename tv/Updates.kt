@@ -70,7 +70,7 @@ class Updates:Activity(){
                 apk.delete()
                 ui{note.text=when(e){
                     is SecurityException->"Пакет, версия или подпись не совпадают. Установка отменена."
-                    else->"Не удалось получить обновление. Проверьте файл, и подключение к интернету."
+                    else->"Не удалось получить обновление. Проверьте файл и подключение к интернету."
                 }}
             }finally{ui{running=false}}
         }
@@ -124,6 +124,7 @@ class Updates:Activity(){
             val hash=MessageDigest.getInstance("SHA-256")
             var count=0L
             var shown=-1
+            check(dir.isDirectory || dir.mkdirs())
             apk.outputStream().buffered().use{out->
                 val chunk=ByteArray(65536)
                 while(true){
